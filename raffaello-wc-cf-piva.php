@@ -32,10 +32,25 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		public $plugin_url;
 		public $plugin_path;
 		public $settings;
-		public $version = '1.0.2';
+		public $version = '1.1.0';
 		public $regexCF = "/^[a-zA-Z]{6}\d{2}[a-zA-Z]{1}\d{2}[a-zA-Z]{1}\d{3}[a-zA-Z]{1}$/";
 		public $regexPIVA = "/^([0-9]{11})$/i";
+
+		// Codice destinatario SDI:
+		// - 7 caratteri alfanumerici maiuscoli per B2B/privati (es. M5UXCR1)
+		// - 6 caratteri alfanumerici maiuscoli per Pubblica Amministrazione (es. UFY9QR)
+		// - "0000000" è il default per chi non ha SDI (sarà recapitato via PEC).
+		// Riferimento: provvedimento Agenzia Entrate del 30/04/2018 (sezione "Codice destinatario").
+		public $regexSDI = "/^[A-Z0-9]{6,7}$/";
+
 		protected static $instance = null;
+
+		/**
+		 * Stato interno: se true, la validazione checkout è disabilitata.
+		 * Dichiarato esplicitamente per evitare il deprecation warning di
+		 * dynamic property assignment in PHP 8.2+.
+		 */
+		public $force_required = false;
 
 
 		public static function instance()
@@ -161,15 +176,15 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		 */
 		function get_value($array, $key, $default = '')
 		{
-			$value = '';
-			if (isset($array[$key])) {
-				if (is_array($array[$key])) {
-					$value = reset($array[$key]);
-				} else {
-					$value = $array[$key];
-				}
-			} else if ($default !== '') {
-				$value = $default;
+			if (!is_array($array) || !isset($array[$key])) {
+				return $default;
+			}
+
+			$raw = $array[$key];
+			if (is_array($raw)) {
+				$value = !empty($raw) ? reset($raw) : $default;
+			} else {
+				$value = $raw;
 			}
 
 			return maybe_unserialize($value);
@@ -204,6 +219,30 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			if (preg_match($this->regexPIVA, $value))
 				return true;
 			return false;
+		}
+
+		/**
+		 * Valida un codice destinatario SDI.
+		 * Ammissibili 6 o 7 caratteri alfanumerici maiuscoli ([A-Z0-9]).
+		 * @param string $value - codice destinatario SDI
+		 * @return bool true se valido
+		 */
+		public function check_sdi($value = '')
+		{
+			$value = strtoupper(trim((string) $value));
+			return (bool) preg_match($this->regexSDI, $value);
+		}
+
+		/**
+		 * Valida un indirizzo PEC (email). Usa is_email() di WordPress
+		 * che fa il check RFC base; in più impone presenza del @ e di un TLD.
+		 * @param string $value - indirizzo PEC
+		 * @return bool true se valido
+		 */
+		public function check_pec($value = '')
+		{
+			$value = trim((string) $value);
+			return $value !== '' && is_email($value) !== false;
 		}
 		/**
 		 * VALIDATE PIVA/CF validity for myaccount page
@@ -294,11 +333,12 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 				unset($fields['billing_invoice_type']['options']['professionist_invoice']);
 			}
 
-			$this->force_required = isset($this->force_required) && $this->force_required ? true : false;
-
-			if (isset($_POST['billing_invoice_type']) && !$this->force_required && $_POST['billing_country'] == 'IT') {
-				// if(isset($_POST['billing_invoice_type']) && $_POST['billing_country'] == 'IT'){
-				switch ($_POST['billing_invoice_type']) {
+			if (!$this->force_required
+				&& isset($_POST['billing_invoice_type'])
+				&& isset($_POST['billing_country'])
+				&& sanitize_text_field(wp_unslash($_POST['billing_country'])) === 'IT') {
+				$invoice_type = sanitize_text_field(wp_unslash($_POST['billing_invoice_type']));
+				switch ($invoice_type) {
 					case "private_invoice":
 						$fields['billing_cf']['required'] = true;
 						$fields['billing_piva']['required'] = false;
@@ -448,25 +488,81 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			return $fields;
 		}
 		/**
+		 * Valida i campi di fatturazione italiana al checkout.
 		 *
-		 * VALIDATE fields
+		 * Tutti i valori da $_POST passano per wp_unslash + sanitize_text_field
+		 * prima dell'uso. Nelle notifiche utente i valori vengono escape-ati con
+		 * esc_html per evitare XSS in output: WC stampa wc_add_notice senza
+		 * filtrare l'HTML che è esplicitamente permesso, quindi un attaccante
+		 * che inserisce <script> nel campo lo vedrebbe eseguito.
+		 *
+		 * Validazioni eseguite per ogni invoice_type:
+		 *   - private_invoice / professionist_invoice → CF obbligatorio (solo IT)
+		 *   - invoice / private_school_invoice / professionist_invoice → P.IVA + PEC + SDI
+		 *   - SDI ammette anche "0000000" (default chi non ha SDI)
 		 */
 		public function piva_checkout_field_process()
 		{
-			$this->force_required = isset($this->force_required) && $this->force_required ? true : false;
+			if ($this->force_required) {
+				return;
+			}
 
-			if (!$this->force_required) {
-				if (in_array($_POST["billing_invoice_type"], array('invoice', 'private_school_invoice', 'professionist_invoice'))) {
-					$billing_piva = preg_replace('/\s+/', '', sanitize_text_field($_POST['billing_piva']));
-					if (!empty($billing_piva) && !$this->check_piva($_POST['billing_piva'])) {
-						wc_add_notice(sprintf(__('VAT Number %1$s is not correct', WCPIVACF_IT_DOMAIN), "<strong>" . strtoupper($_POST['billing_piva']) . "</strong>"), $notice_type = 'error');
-					}
+			$invoice_type   = isset($_POST['billing_invoice_type']) ? sanitize_text_field(wp_unslash($_POST['billing_invoice_type'])) : '';
+			$billing_country = isset($_POST['billing_country']) ? sanitize_text_field(wp_unslash($_POST['billing_country'])) : '';
+
+			$pivaTypes = array('invoice', 'private_school_invoice', 'professionist_invoice');
+			$cfTypes   = array('private_invoice', 'professionist_invoice');
+
+			// P.IVA
+			if (in_array($invoice_type, $pivaTypes, true)) {
+				$billing_piva = preg_replace('/\s+/', '', sanitize_text_field(wp_unslash($_POST['billing_piva'] ?? '')));
+				if (!empty($billing_piva) && !$this->check_piva($billing_piva)) {
+					wc_add_notice(
+						sprintf(
+							__('VAT Number %1$s is not correct', WCPIVACF_IT_DOMAIN),
+							'<strong>' . esc_html(strtoupper($billing_piva)) . '</strong>'
+						),
+						'error'
+					);
 				}
-				if (in_array($_POST["billing_invoice_type"], array('private_invoice', 'professionist_invoice')) && $_POST["billing_country"] == 'IT') {
-					$billing_cf = preg_replace('/\s+/', '', sanitize_text_field($_POST['billing_cf']));
-					if (!empty($billing_cf) && !$this->check_cf($_POST['billing_cf'])) {
-						wc_add_notice(sprintf(__('Tax Identification Number %1$s is not correct', WCPIVACF_IT_DOMAIN), "<strong>" . strtoupper($_POST['billing_cf']) . "</strong>"), $notice_type = 'error');
-					}
+			}
+
+			// Codice Fiscale (solo per residenti IT)
+			if (in_array($invoice_type, $cfTypes, true) && $billing_country === 'IT') {
+				$billing_cf = preg_replace('/\s+/', '', sanitize_text_field(wp_unslash($_POST['billing_cf'] ?? '')));
+				if (!empty($billing_cf) && !$this->check_cf($billing_cf)) {
+					wc_add_notice(
+						sprintf(
+							__('Tax Identification Number %1$s is not correct', WCPIVACF_IT_DOMAIN),
+							'<strong>' . esc_html(strtoupper($billing_cf)) . '</strong>'
+						),
+						'error'
+					);
+				}
+			}
+
+			// PEC e SDI (richiesti per fatturazione elettronica B2B)
+			if (in_array($invoice_type, $pivaTypes, true)) {
+				$billing_pec = sanitize_text_field(wp_unslash($_POST['billing_pec'] ?? ''));
+				if (!empty($billing_pec) && !$this->check_pec($billing_pec)) {
+					wc_add_notice(
+						sprintf(
+							__('PEC %1$s is not a valid email address', WCPIVACF_IT_DOMAIN),
+							'<strong>' . esc_html($billing_pec) . '</strong>'
+						),
+						'error'
+					);
+				}
+
+				$billing_sdi = preg_replace('/\s+/', '', sanitize_text_field(wp_unslash($_POST['billing_sdi'] ?? '')));
+				if (!empty($billing_sdi) && !$this->check_sdi($billing_sdi)) {
+					wc_add_notice(
+						sprintf(
+							__('PA Code (SDI) %1$s is not correct: must be 6 or 7 uppercase alphanumeric characters', WCPIVACF_IT_DOMAIN),
+							'<strong>' . esc_html(strtoupper($billing_sdi)) . '</strong>'
+						),
+						'error'
+					);
 				}
 			}
 		}
@@ -556,12 +652,17 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 
 		public function found_customer_details($customer_data)
 		{
-			$umeta = get_user_meta($_POST['user_id']);
+			$user_id = isset($_POST['user_id']) ? absint(wp_unslash($_POST['user_id'])) : 0;
+			if ($user_id <= 0) {
+				return $customer_data;
+			}
+
+			$umeta = get_user_meta($user_id);
 			$customer_data['billing_invoice_type'] = $this->get_value($umeta, 'billing_invoice_type');
-			$customer_data['billing_cf'] = $this->get_value($umeta, 'billing_cf');
+			$customer_data['billing_cf']   = $this->get_value($umeta, 'billing_cf');
 			$customer_data['billing_piva'] = $this->get_value($umeta, 'billing_piva');
-			$customer_data['billing_pec'] = $this->get_value($umeta, 'billing_pec');
-			$customer_data['billing_sdi'] = $this->get_value($umeta, 'billing_sdi');
+			$customer_data['billing_pec']  = $this->get_value($umeta, 'billing_pec');
+			$customer_data['billing_sdi']  = $this->get_value($umeta, 'billing_sdi');
 			return $customer_data;
 		}
 
