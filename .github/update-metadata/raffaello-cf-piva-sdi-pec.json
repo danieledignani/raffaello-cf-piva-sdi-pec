@@ -1,18 +1,18 @@
 {
   "name": "Raffaello CF P.IVA SDI PEC",
-  "version": "1.5.0",
-  "download_url": "https://github.com/danieledignani/raffaello-cf-piva-sdi-pec/releases/download/1.5.0/raffaello-cf-piva-sdi-pec.zip",
+  "version": "1.5.1",
+  "download_url": "https://github.com/danieledignani/raffaello-cf-piva-sdi-pec/releases/download/1.5.1/raffaello-cf-piva-sdi-pec.zip",
   "homepage": "https://raffaellolibri.it",
   "requires": "5.8",
   "tested": "6.5",
   "requires_php": "7.4",
-  "last_updated": "2026-05-19 14:38:15",
+  "last_updated": "2026-05-19 14:50:34",
   "upgrade_notice": "Aggiornamento automatico da GitHub",
   "author": "Gruppo Raffaello",
   "author_homepage": "https://github.com/danieledignani",
   "sections": {
     "description": "Plugin WooCommerce per la gestione dei campi italiani di fatturazione: Codice Fiscale, P.IVA, PEC e Codice Destinatario (SDI).",
     "installation": "Carica il plugin tramite il pannello 'Plugin > Aggiungi nuovo' o scompatta nella cartella wp-content/plugins/",
-    "changelog": "<li>feat: supporto WooCommerce Block Checkout (Gutenberg) via API additional_checkout_field</li>\n<li>Update JSON to version 1.4.0</li>"
+    "changelog": "<li>remove: WP-CLI cleanup tool (over-engineered per il caso d'uso)</li>\n<li>Update JSON to version 1.5.0</li>"
   }
 }
