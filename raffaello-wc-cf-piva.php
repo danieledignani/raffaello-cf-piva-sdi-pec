@@ -71,10 +71,11 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 
 		public function init()
 		{
-			//LOAD TRANSLATION
-			$locale = apply_filters('plugin_locale', get_locale(), WCPIVACF_IT_DOMAIN);
-			load_textdomain(WCPIVACF_IT_DOMAIN, WP_LANG_DIR . "/plugins/{" . WCPIVACF_IT_DOMAIN . "}-{$locale}.mo");
-			load_plugin_textdomain(WCPIVACF_IT_DOMAIN, FALSE, basename(dirname(__FILE__)) . '/languages');
+			// Traduzioni: load_plugin_textdomain copre sia /languages locale del plugin
+			// sia /wp-content/languages/plugins/. La precedente load_textdomain aveva
+			// graffe letterali nel path ("/plugins/{slug}-it_IT.mo") che impedivano
+			// di trovare il file di traduzione.
+			load_plugin_textdomain(WCPIVACF_IT_DOMAIN, false, basename(dirname(__FILE__)) . '/languages');
 			//LOAD SETTINGS
 			include_once 'includes/class-wcpdf-cfcheck.php';
 		}
@@ -112,25 +113,27 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		}
 
 		/**
-		 * CHECK WOOCOMMERCE IS ACTIVE
+		 * Verifica se WooCommerce è attivo (incluso multisite).
+		 * Usa class_exists che è equivalente e più conciso del check
+		 * sui plugin attivi: WC carica la sua classe principale solo
+		 * quando è davvero attivo.
 		 *
 		 * @return bool
 		 */
 		public function is_wc_active()
 		{
-			$plugins = get_site_option('active_sitewide_plugins', array());
-			if (in_array('woocommerce/woocommerce.php', get_option('active_plugins', array())) || isset($plugins['woocommerce/woocommerce.php'])) {
-				return true;
-			} else {
-				return false;
-			}
+			return class_exists('WooCommerce');
 		}
 
 		public function check_wc($fields)
 		{
-			$class = "error";
-			$message = sprintf(__('WooCommerce P.IVA e Codice Fiscale per Italia requires %sWooCommerce%s to be installed and activated!', WCPIVACF_IT_DOMAIN), '<a href="https://wordpress.org/plugins/woocommerce/">', '</a>');
-			echo "<div class=\"$class\"> <p>$message</p></div>";
+			$message = sprintf(
+				/* translators: %1$s: opening <a> tag, %2$s: closing </a> tag */
+				__('WooCommerce P.IVA e Codice Fiscale per Italia requires %1$sWooCommerce%2$s to be installed and activated!', WCPIVACF_IT_DOMAIN),
+				'<a href="https://wordpress.org/plugins/woocommerce/">',
+				'</a>'
+			);
+			echo '<div class="error"><p>' . wp_kses($message, array('a' => array('href' => array()))) . '</p></div>';
 		}
 
 		/**
@@ -319,17 +322,13 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 				'value'       => get_user_meta(get_current_user_id(), 'billing_sdi', true)
 			);
 
-			if ($fields['billing_invoice_type']['options']['invoice'] == null) {
-				unset($fields['billing_invoice_type']['options']['invoice']);
-			}
-			if ($fields['billing_invoice_type']['options']['private_school_invoice'] == null) {
-				unset($fields['billing_invoice_type']['options']['private_school_invoice']);
-			}
-			if ($fields['billing_invoice_type']['options']['private_invoice'] == null) {
-				unset($fields['billing_invoice_type']['options']['private_invoice']);
-			}
-			if ($fields['billing_invoice_type']['options']['professionist_invoice'] == null) {
-				unset($fields['billing_invoice_type']['options']['professionist_invoice']);
+			// Rimuove le opzioni invoice_type non popolate (label vuota = opzione non offerta).
+			// Usiamo empty() invece di == null per gestire anche string vuote senza
+			// generare warning "undefined key" su PHP 8+.
+			foreach (array('invoice', 'private_school_invoice', 'private_invoice', 'professionist_invoice') as $opt) {
+				if (empty($fields['billing_invoice_type']['options'][$opt])) {
+					unset($fields['billing_invoice_type']['options'][$opt]);
+				}
 			}
 
 			if (!$this->force_required
@@ -371,48 +370,52 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 						break;
 				}
 			}
-			// Ordinamento campi checkout VIES ready
-			$fields['billing_phone']['clear'] = true;
-			$fields['billing_phone']['class'] = array('form-row');
-			$fields['billing_email']['clear'] = true;
-			$fields['billing_email']['class'] = array('form-row');
-			$fields['billing_city']['clear'] = true;
-			$fields['billing_city']['class'] = array('form-row-first');
-			$fields['billing_cf']['clear'] = true;
-			$fields['billing_cf']['clear'] = array('form-row-first');
+			// Ordinamento campi checkout VIES ready.
+			// Bug precedente: 'clear' (bool) era sovrascritto con un array che
+			// in realtà era una class CSS. Corretto: 'clear'=true e 'class'=array.
+			$fields['billing_phone']['clear']   = true;
+			$fields['billing_phone']['class']   = array('form-row');
+			$fields['billing_email']['clear']   = true;
+			$fields['billing_email']['class']   = array('form-row');
+			$fields['billing_city']['clear']    = true;
+			$fields['billing_city']['class']    = array('form-row-first');
+			$fields['billing_cf']['clear']      = true;
+			$fields['billing_cf']['class']      = array('form-row-first');
 			$fields['billing_company']['clear'] = true;
-			$fields['billing_company']['clear'] = array('form-row-first');
+			$fields['billing_company']['class'] = array('form-row-first');
 			$fields['billing_company']['optional'] = false;
 
-
 			$order = array(
-				"billing_invoice_type",
-				"billing_email",
-				"billing_company",
-				"billing_first_name",
-				"billing_last_name",
-				"billing_country",
-				"billing_state",
-				"billing_city",
-				"billing_address_1",
-				"billing_address_2",
-				"billing_postcode",
-				"billing_phone",
-				"billing_piva",
-				"billing_cf",
+				'billing_invoice_type',
+				'billing_email',
+				'billing_company',
+				'billing_first_name',
+				'billing_last_name',
+				'billing_country',
+				'billing_state',
+				'billing_city',
+				'billing_address_1',
+				'billing_address_2',
+				'billing_postcode',
+				'billing_phone',
+				'billing_piva',
+				'billing_cf',
 			);
-			//order billing field
+
+			// Ordina i field secondo $order; quelli non in lista (es. billing_pec,
+			// billing_sdi) restano dopo, nell'ordine originale.
+			$ordered_fields = array();
 			foreach ($order as $field) {
-				$ordered_fields[$field] = $fields[$field];
-				unset($fields[$field]);
+				if (isset($fields[$field])) {
+					$ordered_fields[$field] = $fields[$field];
+					unset($fields[$field]);
+				}
 			}
-			foreach ($tmp_fields = $fields as $key => $field) {
-				$ordered_fields[$key] = $fields[$key];
+			foreach ($fields as $key => $field) {
+				$ordered_fields[$key] = $field;
 			}
-			$fields = $ordered_fields;
 
-
-			return $fields;
+			return $ordered_fields;
 		}
 
 		// def
