@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.1.0
+Stable tag: 1.3.0
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,36 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.3.0 =
+
+FIX my_account_my_address_formatted_address leggeva da `_billing_*` (convenzione order_meta) invece di `billing_*` (convenzione user_meta) — i dati italiani non comparivano nell'indirizzo del cliente
+ADD check_piva() ora verifica il checksum Mod10 (Luhn modificato) oltre alla regex 11 cifre
+ADD save_address() agganciato a woocommerce_after_save_address_validation — la validazione italiana ora gira anche quando l'utente edita l'indirizzo da My Account
+FIX bootstrap del plugin spostato su `plugins_loaded` priorità 20 — risolve race condition in cui is_wc_active() restituiva false se il nostro plugin caricava prima di WooCommerce
+FIX XSS hardening su colonne admin (legacy + HPOS): label e color delle icone ora escapate via esc_attr
+FIX text domain literale `'raffaello-cf-piva-sdi-pec'` ovunque (necessario per estrazione POT) invece della costante WCPIVACF_IT_DOMAIN
+FIX trailing space in colore hex `270dff ` che causava CSS invalido
+FIX isset() guard su billing_phone/email/city/company in billing_fields() per temi che li rimuovono
+FIX `?? ''` fallback su tutte le chiavi $args in formatted_address_replacements per evitare warning su indirizzi non-IT
+REMOVE load_custom_wp_admin_style e assets/wcpicfi_admin.css (riferivano a una pagina admin inesistente)
+REMOVE costante WCPIVACF_IT_DOMAIN, `include_once wp-admin/includes/plugin.php` non necessario, `'optional' => false` (non è un arg WC valido), commenti dead code residui
+
+= 1.2.1 =
+
+FIX limita lunghezza input client-side (maxlength HTML5) e tronca display in notice di errore (fino a 32 caratteri + ellipsis) per evitare scrolling orizzontale con payload abnormi
+
+= 1.2.0 =
+
+ADD aggiornamento automatico via Plugin-Update-Checker e GitHub Actions
+ADD validazioni SDI (regex `[A-Z0-9]{6,7}`) e PEC (RFC 5321 max 254 char)
+ADD escape XSS via esc_html nei messaggi wc_add_notice (CF/P.IVA/PEC/SDI)
+ADD sanitizzazione $_POST con wp_unslash + sanitize_text_field
+FIX classe CodiceFiscale rinominata in RaffaelloCF_CodiceFiscale per evitare collisione con altri plugin
+FIX dynamic property `force_required` dichiarata esplicitamente (PHP 8.2+)
+FIX bug ordinamento campi checkout (clear sovrascritto con array invece di bool)
+REMOVE class-session.php (clone Pantheon Sessions inutilizzato e potenzialmente pericoloso)
+REMOVE include/inc/* di supporto a class-session.php
 
 = 1.0.2 =
 
