@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Raffaello WooCommerce - Codice Fiscale - P.IVA - SDI - PEC
  * Description: Aggiunge i campi Codice Fiscale, P.IVA, SDI e PEC al checkout WooCommerce italiano.
- * Version: 1.5.0
+ * Version: 1.5.1
  * Author: Daniele Dignani
  * Text Domain: raffaello-cf-piva-sdi-pec
  * Domain Path: /languages
@@ -22,10 +22,6 @@ require_once __DIR__ . '/plugin-update-checker/plugin-update-checker.php';
 	'raffaello-cf-piva-sdi-pec'
 );
 
-// Carica il tool WP-CLI di cleanup dei campi italiani. Il file ha già un
-// internal guard `defined('WP_CLI')` quindi è no-op nel contesto web request.
-require_once __DIR__ . '/tools/cleanup-italian-billing.php';
-
 if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 
 	class WC_Piva_Cf_Invoice_Ita
@@ -33,7 +29,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		public $plugin_basename;
 		public $plugin_url;
 		public $plugin_path;
-		public $version = '1.5.0';
+		public $version = '1.5.1';
 
 		public $regexCF   = "/^[a-zA-Z]{6}\d{2}[a-zA-Z]{1}\d{2}[a-zA-Z]{1}\d{3}[a-zA-Z]{1}$/";
 		public $regexPIVA = "/^([0-9]{11})$/i";

@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,13 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.5.1 =
+
+REMOVE comando WP-CLI `wp raffaello cleanup` introdotto in 1.4.0. Strategia cleanup
+spostata su SQL ad-hoc da eseguire direttamente in DB (case-by-case) per maggior
+controllo. Il tool generico è risultato over-engineered per il volume di dati sporchi
+(~73 record una-tantum).
 
 = 1.5.0 =
 
