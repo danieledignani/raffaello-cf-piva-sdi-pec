@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,18 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.5.0 =
+
+ADD Supporto WooCommerce Block Checkout (Gutenberg) via API `woocommerce_register_additional_checkout_field` (richiede WC 8.6+):
+* Registra invoice_type (select), CF, P.IVA, PEC, SDI nel namespace `raffaello/`
+* Storage block sotto `_wc_other/raffaello/{field}` con mirror automatico ai legacy `billing_*` / `_billing_*` → tutti i lettori esistenti (PDF invoice, email templates, admin columns) continuano a funzionare senza modifiche
+* Validazione condizionale server-side (CF richiesto solo per private_invoice/professionist_invoice, P.IVA+PEC per invoice/private_school_invoice/professionist_invoice) — emula la stessa logica del classic checkout
+* Sanitization automatica: trim + uppercase su CF/SDI, strip spaces su P.IVA
+* Migrazione lazy una-tantum: alla prima visita di un utente loggato copia i legacy `billing_*` → `_wc_other/raffaello/*` così i campi appaiono pre-popolati
+* Auto-detect dell'API WC 8.6+: se non disponibile la classe esce silenziosamente — il classic checkout (Flux Checkout / Default) continua a funzionare come prima
+
+NB su Flux Checkout: nessuna modifica necessaria, il plugin Iconic gira sopra al classic checkout e i nostri hook `woocommerce_billing_fields` continuano a funzionare invariati.
 
 = 1.4.0 =
 

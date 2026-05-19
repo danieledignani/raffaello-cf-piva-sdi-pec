@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Raffaello WooCommerce - Codice Fiscale - P.IVA - SDI - PEC
  * Description: Aggiunge i campi Codice Fiscale, P.IVA, SDI e PEC al checkout WooCommerce italiano.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Author: Daniele Dignani
  * Text Domain: raffaello-cf-piva-sdi-pec
  * Domain Path: /languages
@@ -33,7 +33,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		public $plugin_basename;
 		public $plugin_url;
 		public $plugin_path;
-		public $version = '1.4.0';
+		public $version = '1.5.0';
 
 		public $regexCF   = "/^[a-zA-Z]{6}\d{2}[a-zA-Z]{1}\d{2}[a-zA-Z]{1}\d{3}[a-zA-Z]{1}$/";
 		public $regexPIVA = "/^([0-9]{11})$/i";
@@ -78,6 +78,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			load_plugin_textdomain('raffaello-cf-piva-sdi-pec', false, basename(dirname(__FILE__)) . '/languages');
 
 			include_once 'includes/class-wcpdf-cfcheck.php';
+			include_once 'includes/class-block-checkout.php';
 		}
 
 		private function init_hooks()
@@ -111,6 +112,13 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			// Colonne per la lista ordini HPOS (tabella wc_orders).
 			add_filter('woocommerce_shop_order_list_table_columns', array($this, 'hpos_custom_column'));
 			add_action('woocommerce_shop_order_list_table_custom_column', array($this, 'hpos_custom_column_data'), 10, 2);
+
+			// Supporto Block Checkout (Gutenberg). Auto-detect dell'API WC 8.6+:
+			// se non disponibile la classe esce silenziosamente lasciando solo il
+			// classic checkout attivo (path Flux Checkout/Default).
+			if (class_exists('Raffaello_Block_Checkout')) {
+				(new Raffaello_Block_Checkout($this))->init();
+			}
 		}
 
 		/**
