@@ -226,25 +226,36 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		/**
 		 * Valida un codice destinatario SDI.
 		 * Ammissibili 6 o 7 caratteri alfanumerici maiuscoli ([A-Z0-9]).
+		 * Lunghezza > 7 viene rifiutata subito (early return) per evitare
+		 * di passare per regex valori abnormi (es. payload sospetti via API).
+		 *
 		 * @param string $value - codice destinatario SDI
 		 * @return bool true se valido
 		 */
 		public function check_sdi($value = '')
 		{
 			$value = strtoupper(trim((string) $value));
+			if ($value === '' || strlen($value) > 7) {
+				return false;
+			}
 			return (bool) preg_match($this->regexSDI, $value);
 		}
 
 		/**
 		 * Valida un indirizzo PEC (email). Usa is_email() di WordPress
-		 * che fa il check RFC base; in più impone presenza del @ e di un TLD.
+		 * che fa il check RFC base; in più impone lunghezza massima 254
+		 * (RFC 5321: max length di una mailbox local-part@domain).
+		 *
 		 * @param string $value - indirizzo PEC
 		 * @return bool true se valido
 		 */
 		public function check_pec($value = '')
 		{
 			$value = trim((string) $value);
-			return $value !== '' && is_email($value) !== false;
+			if ($value === '' || strlen($value) > 254) {
+				return false;
+			}
+			return is_email($value) !== false;
 		}
 		/**
 		 * VALIDATE PIVA/CF validity for myaccount page
@@ -288,38 +299,75 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 				'value'       => get_user_meta(get_current_user_id(), 'billing_invoice_type', true)
 			);
 
+			// Codice Fiscale: 16 caratteri alfanumerici. Maiuscolo automatico via CSS.
+			// pattern client-side allinea alla regexCF server-side.
 			$fields['billing_cf'] = array(
-				'label'       => __('Fiscal Code', WCPIVACF_IT_DOMAIN),
-				'required'    => false,
-				'optional'	  => false,
-				'class'       => array('form-row'),
-				'clear'		  => true,
-				'value'       => get_user_meta(get_current_user_id(), 'billing_cf', true)
+				'label'             => __('Fiscal Code', WCPIVACF_IT_DOMAIN),
+				'required'          => false,
+				'optional'          => false,
+				'class'             => array('form-row'),
+				'clear'             => true,
+				'maxlength'         => 16,
+				'value'             => get_user_meta(get_current_user_id(), 'billing_cf', true),
+				'custom_attributes' => array(
+					'pattern'        => '[A-Za-z]{6}\d{2}[A-Za-z]\d{2}[A-Za-z]\d{3}[A-Za-z]',
+					'title'          => __('Fiscal Code: 16 alphanumeric characters', WCPIVACF_IT_DOMAIN),
+					'autocapitalize' => 'characters',
+					'autocomplete'   => 'off',
+				),
 			);
 
+			// Partita IVA italiana: 11 cifre. inputmode="numeric" mostra il tastierino
+			// numerico su mobile. NB: la regex non gestisce il prefisso IT (sarebbe
+			// 13 char) — se in futuro lo serve, allungare maxlength e regex.
 			$fields['billing_piva'] = array(
-				'label'       => __('VAT', WCPIVACF_IT_DOMAIN),
-				'required'    => false,
-				'optional'	  => false,
-				'clear'       => true,
-				'class'       => array('form-row update_totals_on_change'),
-				'value'       => get_user_meta(get_current_user_id(), 'billing_piva', true)
+				'label'             => __('VAT', WCPIVACF_IT_DOMAIN),
+				'required'          => false,
+				'optional'          => false,
+				'clear'             => true,
+				'class'             => array('form-row update_totals_on_change'),
+				'maxlength'         => 11,
+				'value'             => get_user_meta(get_current_user_id(), 'billing_piva', true),
+				'custom_attributes' => array(
+					'pattern'      => '[0-9]{11}',
+					'inputmode'    => 'numeric',
+					'title'        => __('VAT: 11 numeric digits', WCPIVACF_IT_DOMAIN),
+					'autocomplete' => 'off',
+				),
 			);
 
+			// PEC: indirizzo email standard, type="email" attiva la keyboard email
+			// su mobile e la validazione browser base. maxlength a 254 per RFC 5321.
 			$fields['billing_pec'] = array(
-				'label'       => __('PEC', WCPIVACF_IT_DOMAIN),
-				'required'    => false,
-				'clear'       => false,
-				'class'       => array('form-row einvoice-group'),
-				'value'       => get_user_meta(get_current_user_id(), 'billing_pec', true)
+				'label'             => __('PEC', WCPIVACF_IT_DOMAIN),
+				'required'          => false,
+				'clear'             => false,
+				'class'             => array('form-row einvoice-group'),
+				'type'              => 'email',
+				'maxlength'         => 254,
+				'value'             => get_user_meta(get_current_user_id(), 'billing_pec', true),
+				'custom_attributes' => array(
+					'inputmode'    => 'email',
+					'autocomplete' => 'email',
+				),
 			);
-			// codice destinatario
+
+			// Codice destinatario SDI: 6 caratteri (PA) o 7 (B2B/privati).
+			// "0000000" è il default per chi non ha SDI (recapito via PEC).
+			// Il pattern accetta entrambi i casi. Maiuscolo automatico per UX.
 			$fields['billing_sdi'] = array(
-				'label'       => __('PA CODE', WCPIVACF_IT_DOMAIN),
-				'required'    => false,
-				'clear'       => false,
-				'class'       => array('form-row einvoice-group'),
-				'value'       => get_user_meta(get_current_user_id(), 'billing_sdi', true)
+				'label'             => __('PA CODE', WCPIVACF_IT_DOMAIN),
+				'required'          => false,
+				'clear'             => false,
+				'class'             => array('form-row einvoice-group'),
+				'maxlength'         => 7,
+				'value'             => get_user_meta(get_current_user_id(), 'billing_sdi', true),
+				'custom_attributes' => array(
+					'pattern'        => '[A-Za-z0-9]{6,7}',
+					'title'          => __('PA Code (SDI): 6 or 7 alphanumeric characters. Use 0000000 if you don\'t have an SDI code.', WCPIVACF_IT_DOMAIN),
+					'autocapitalize' => 'characters',
+					'autocomplete'   => 'off',
+				),
 			);
 
 			// Rimuove le opzioni invoice_type non popolate (label vuota = opzione non offerta).
@@ -522,7 +570,7 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 					wc_add_notice(
 						sprintf(
 							__('VAT Number %1$s is not correct', WCPIVACF_IT_DOMAIN),
-							'<strong>' . esc_html(strtoupper($billing_piva)) . '</strong>'
+							'<strong>' . esc_html($this->truncate_for_display(strtoupper($billing_piva))) . '</strong>'
 						),
 						'error'
 					);
@@ -536,7 +584,7 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 					wc_add_notice(
 						sprintf(
 							__('Tax Identification Number %1$s is not correct', WCPIVACF_IT_DOMAIN),
-							'<strong>' . esc_html(strtoupper($billing_cf)) . '</strong>'
+							'<strong>' . esc_html($this->truncate_for_display(strtoupper($billing_cf))) . '</strong>'
 						),
 						'error'
 					);
@@ -550,7 +598,7 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 					wc_add_notice(
 						sprintf(
 							__('PEC %1$s is not a valid email address', WCPIVACF_IT_DOMAIN),
-							'<strong>' . esc_html($billing_pec) . '</strong>'
+							'<strong>' . esc_html($this->truncate_for_display($billing_pec)) . '</strong>'
 						),
 						'error'
 					);
@@ -561,12 +609,27 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 					wc_add_notice(
 						sprintf(
 							__('PA Code (SDI) %1$s is not correct: must be 6 or 7 uppercase alphanumeric characters', WCPIVACF_IT_DOMAIN),
-							'<strong>' . esc_html(strtoupper($billing_sdi)) . '</strong>'
+							'<strong>' . esc_html($this->truncate_for_display(strtoupper($billing_sdi))) . '</strong>'
 						),
 						'error'
 					);
 				}
 			}
+		}
+
+		/**
+		 * Tronca un valore lungo per mostrarlo nelle notice di errore
+		 * senza fare scrolling orizzontale infinito. Usato come ultima
+		 * linea di difesa se l'utente prova a inserire stringhe abnormi
+		 * (es. payload tipo 5000 caratteri).
+		 */
+		private function truncate_for_display($value, $max_len = 32)
+		{
+			$value = (string) $value;
+			if (strlen($value) <= $max_len) {
+				return $value;
+			}
+			return substr($value, 0, $max_len) . '…';
 		}
 
 
