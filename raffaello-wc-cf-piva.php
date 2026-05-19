@@ -77,7 +77,6 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			load_plugin_textdomain(WCPIVACF_IT_DOMAIN, FALSE, basename(dirname(__FILE__)) . '/languages');
 			//LOAD SETTINGS
 			include_once 'includes/class-wcpdf-cfcheck.php';
-			include_once 'includes/class-session.php';
 		}
 
 		private function init_hooks()
@@ -198,7 +197,7 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		{
 
 			if (preg_match($this->regexCF, $value)) {
-				$cf = new CodiceFiscale();
+				$cf = new RaffaelloCF_CodiceFiscale();
 				$cf->SetCF($value);
 				if ($cf->GetCodiceValido()) {
 					return true;
@@ -570,14 +569,11 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 
 		public function woocommerce_order_formatted_billing_address($fields, $order)
 		{
-
 			$fields['invoice_type'] = $order->get_meta('_billing_invoice_type');
-
-			$_SESSION["invoice_type"] = $fields['invoice_type'];
-			$fields['cf'] = $order->get_meta('_billing_cf');
-			$fields['piva'] = $order->get_meta('_billing_piva');
-			$fields['pec'] = $order->get_meta('_billing_pec');
-			$fields['sdi'] = $order->get_meta('_billing_sdi');
+			$fields['cf']           = $order->get_meta('_billing_cf');
+			$fields['piva']         = $order->get_meta('_billing_piva');
+			$fields['pec']          = $order->get_meta('_billing_pec');
+			$fields['sdi']          = $order->get_meta('_billing_sdi');
 			return $fields;
 		}
 
@@ -631,23 +627,23 @@ if (!class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			return $address;
 		}
 
+		/**
+		 * Aggiunge i placeholder per i campi italiani al template indirizzo IT.
+		 *
+		 * Inseriamo SEMPRE tutti e quattro i placeholder ({cf}, {piva}, {pec}, {sdi}):
+		 * la decisione su quali campi popolare effettivamente è demandata a
+		 * formatted_address_replacements() in base ad $args['invoice_type'].
+		 * I placeholder non popolati restano stringa vuota, e wc_get_formatted_address
+		 * di WooCommerce rimuove le righe vuote consecutive nel post-processing.
+		 *
+		 * (Versioni precedenti del plugin usavano $_SESSION per scegliere il template:
+		 * approccio fragile perché il formato è condiviso tra TUTTI gli indirizzi
+		 * renderizzati nello stesso request, e conflittuale con page-cache.)
+		 */
 		public function localisation_address_format($formats)
 		{
-
-			if (isset($_SESSION["invoice_type"])) {
-
-				if ($_SESSION["invoice_type"] == 'private_invoice') {
-					$formats['IT'] .= "\n\n{cf}";
-				} else if ($_SESSION["invoice_type"] == 'invoice') {
-					$formats['IT'] .= "\n\n{piva}\n\n{pec}\n\n{sdi}";
-				} else {
-					$formats['IT'] .= "\n\n{cf}\n\n{piva}\n\n{pec}\n\n{sdi}";
-				}
-				return $formats;
-			} else {
-				$formats['IT'] .= "\n\n{cf}\n\n{piva}\n\n{pec}\n\n{sdi}";
-				return $formats;
-			}
+			$formats['IT'] .= "\n\n{cf}\n\n{piva}\n\n{pec}\n\n{sdi}";
+			return $formats;
 		}
 
 		public function found_customer_details($customer_data)

@@ -22,7 +22,10 @@
 // Info:        http://www.agenziaentrate.gov.it/wps/content/Nsilib/Nsi/Home/CosaDeviFare/Richiedere/Codice+fiscale+e+tessera+sanitaria/Richiesta+TS_CF/SchedaI/FAQ+sul+Codice+Fiscale/
 //---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-class CodiceFiscale {
+// Prefissata "RaffaelloCF_" per evitare collisione con altri plugin di
+// fatturazione italiana che definiscono "class CodiceFiscale" globale.
+// Alias preservato in fondo al file per retro-compatibilità.
+class RaffaelloCF_CodiceFiscale {
 
         private $codiceValido           = null;
         private $sesso                  = null;
@@ -195,6 +198,14 @@ class CodiceFiscale {
         public function GetGGNascita() {
                 return $this->ggNascita;
         }
+}
+
+// Alias per retrocompatibilità: codice esterno che usa "new CodiceFiscale()"
+// continua a funzionare, ma da ora in avanti il riferimento canonico è
+// RaffaelloCF_CodiceFiscale. class_alias non viene definito se il nome
+// esiste già (altro plugin con stessa classe globale).
+if (!class_exists('CodiceFiscale')) {
+    class_alias('RaffaelloCF_CodiceFiscale', 'CodiceFiscale');
 }
 
 ?>
