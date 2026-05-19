@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,10 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.6.1 =
+
+FIX Doppio messaggio di errore al checkout: il `.rcfpsp-error` custom introdotto in 1.6.0 conviveva col `span.error` di WC/Flux mostrando due messaggi sovrapposti con stili diversi. Ora la validazione client-side scrive direttamente nel `span.error` esistente del campo (creandolo se assente), garantendo un solo messaggio coerente con il tema del checkout. Aggiunti `aria-live="polite"` e `aria-hidden` dinamico per migliore accessibilità.
 
 = 1.6.0 =
 

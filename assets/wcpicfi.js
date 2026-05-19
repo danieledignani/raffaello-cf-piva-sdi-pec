@@ -68,32 +68,44 @@
 	// ============== UI feedback ==============
 	// setCustomValidity('') = field considerato valido dal browser
 	// setCustomValidity('msg') = field invalido, browser blocca submit + Flux step
+	//
+	// Per evitare DOPPI messaggi (uno di WC "campo richiesto" + uno nostro custom)
+	// riusiamo lo stesso <span class="error"> che WC/Flux già creano. Così c'è
+	// un solo messaggio e lo styling è quello del tema, coerente con gli altri
+	// campi del checkout.
+
+	function getOrCreateErrorSpan($wrapper) {
+		var $err = $wrapper.find('> span.error').first();
+		if ($err.length === 0) {
+			$err = jQuery('<span class="error" aria-hidden="true" aria-live="polite"></span>');
+			$wrapper.append($err);
+		}
+		return $err;
+	}
 
 	function applyValidationState($wrapper, inputEl, isValid, errorMessage) {
+		var $err = getOrCreateErrorSpan($wrapper);
+
 		if (isValid === null) {
-			// campo vuoto: no error, no validated (utente non l'ha ancora toccato)
+			// Campo vuoto: non tocchiamo l'errore, lasciamo che la logica WC
+			// "validate-required" gestisca eventuale "campo richiesto".
 			inputEl.setCustomValidity('');
-			$wrapper.removeClass('woocommerce-invalid woocommerce-invalid-required-field woocommerce-validated');
-			$wrapper.find('.rcfpsp-error').remove();
 			return;
 		}
 		if (isValid) {
 			inputEl.setCustomValidity('');
 			$wrapper.removeClass('woocommerce-invalid woocommerce-invalid-required-field');
 			$wrapper.addClass('woocommerce-validated');
-			$wrapper.find('.rcfpsp-error').remove();
+			// Nascondiamo l'errore (text empty + aria-hidden true): se WC dovesse
+			// re-injectarlo, il nostro prossimo evento blur lo rigestisce.
+			$err.attr('aria-hidden', 'true').text('');
 			return;
 		}
-		// invalid
+		// Invalid: sovrascrivi il messaggio di WC col nostro più specifico.
 		inputEl.setCustomValidity(errorMessage);
 		$wrapper.removeClass('woocommerce-validated');
 		$wrapper.addClass('woocommerce-invalid woocommerce-invalid-required-field');
-		var $err = $wrapper.find('.rcfpsp-error');
-		if ($err.length === 0) {
-			$err = jQuery('<span class="rcfpsp-error" style="display:block;color:#b81c23;font-size:0.85em;margin-top:0.25em;line-height:1.3;"></span>');
-			$wrapper.append($err);
-		}
-		$err.text(errorMessage);
+		$err.attr({ 'aria-hidden': 'false', 'aria-live': 'polite' }).text(errorMessage);
 	}
 
 	function attachValidator(fieldId, validator, errorKey) {
