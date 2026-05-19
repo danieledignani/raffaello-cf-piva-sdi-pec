@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,18 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.4.0 =
+
+ADD comando WP-CLI `wp raffaello cleanup` per ripulire user_meta italiani (vedi tools/cleanup-italian-billing.php):
+* trim + uppercase su CF/P.IVA/SDI
+* swap automatico CF↔P.IVA quando un campo contiene il valore dell'altro e il target è vuoto
+* fix typo PEC (trailing dot, spazi interni)
+* azzeramento valori spazzatura (Roma, -, No, ecc.)
+* notifica email opzionale agli utenti con campi richiesti mancanti dopo cleanup
+* dry-run di default, throttling 30gg sulle email per evitare spam
+
+Modalità: `wp raffaello cleanup` (dry-run) → `wp raffaello cleanup --live` (applica) → `wp raffaello cleanup --live --notify` (applica + email)
 
 = 1.3.0 =
 
