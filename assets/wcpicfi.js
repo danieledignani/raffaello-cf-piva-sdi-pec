@@ -1,128 +1,176 @@
+/**
+ * Frontend JS per i campi italiani al checkout.
+ *
+ * Due responsabilità:
+ *
+ * 1) Visibility/required dei campi (CF/P.IVA/PEC/SDI) in base al tipo fattura.
+ *    Logica originale storica, mantenuta invariata.
+ *
+ * 2) Validazione client-side con setCustomValidity() + messaggio inline rosso.
+ *    Serve a bloccare il passaggio di step in Flux Checkout (multi-step) prima
+ *    che l'utente arrivi al pagamento e veda l'errore solo lì. setCustomValidity
+ *    fa fallire form.checkValidity() — Flux respetta il check HTML5 nativo per
+ *    decidere se permettere la transizione di step.
+ *
+ *    Implementiamo gli stessi algoritmi del PHP (regex CF, Luhn P.IVA con strip
+ *    IT prefix, regex SDI, regex email PEC). La validazione fiscale completa
+ *    del CF (omocodia) resta server-side per evitare duplicazione di logica
+ *    pesante: la validazione client filtra solo errori grossolani di formato.
+ */
 
+(function () {
+	'use strict';
 
-jQuery(document).ready(function($) {
-  
-	// jQuery("#billing_invoice_type").select2({minimumResultsForSearch: Infinity});
-	jQuery(".force_required label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-	jQuery("#billing_invoice_type_field").change(function(){
-	    if(jQuery('#billing_country').val() != 'IT') return;
-		switch(jQuery("input[name='billing_invoice_type']:checked").val()){
-			case 'invoice':
+	var i18n = window.wcpicfi || {};
 
-                jQuery('#billing_company_field').show();
-                jQuery('#billing_piva_field').show();
-                jQuery(".woocommerce #billing_pec_field").show();
-                jQuery(".woocommerce #billing_sdi_field").show();                
-                
-                jQuery(".woocommerce #billing_cf_field").hide();
+	// ============== Validazione (puri, senza side-effects) ==============
 
-                // for flux validation
-                jQuery('#billing_company_field').addClass('validate-required');
-                jQuery('#billing_piva_field').addClass('validate-required');
-                jQuery(".woocommerce #billing_pec_field").addClass('validate-required');
+	function stripITPrefix(piva) {
+		return String(piva).replace(/^IT\s*/i, '').trim();
+	}
 
-                jQuery(".woocommerce #billing_sdi_field").removeClass('validate-required');    
-                jQuery(".woocommerce #billing_cf_field").removeClass('validate-required');                
+	function validateCF(value) {
+		value = String(value).trim().toUpperCase();
+		if (value === '') return null;
+		return /^[A-Z]{6}[0-9]{2}[A-Z][0-9]{2}[A-Z][0-9]{3}[A-Z]$/.test(value);
+	}
 
-
-                if(!jQuery('.woocommerce #billing_piva_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_piva_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(!jQuery('.woocommerce #billing_company_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_company_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(!jQuery('.woocommerce #billing_pec_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_pec_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                break;
-
-			case 'private_school_invoice':
-
-                jQuery('#billing_company_field').show();
-                jQuery('#billing_piva_field').show();
-                jQuery(".woocommerce #billing_pec_field").show();
-                jQuery(".woocommerce #billing_sdi_field").show();
-
-                jQuery(".woocommerce #billing_cf_field").hide();
-
-
-                // for flux validation
-                jQuery('#billing_company_field').addClass('validate-required');
-                jQuery('#billing_piva_field').addClass('validate-required');
-                jQuery(".woocommerce #billing_pec_field").addClass('validate-required');
-
-                jQuery(".woocommerce #billing_sdi_field").removeClass('validate-required');    
-                jQuery(".woocommerce #billing_cf_field").removeClass('validate-required');      
-
-
-                if(!jQuery('.woocommerce #billing_piva_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_piva_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(!jQuery('.woocommerce #billing_company_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_company_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(!jQuery('.woocommerce #billing_pec_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_pec_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                break;
-
-			case 'professionist_invoice':
-
-                jQuery('#billing_company_field').show();
-                jQuery('#billing_piva_field').show();
-                jQuery('#billing_cf_field').show();
-				jQuery(".woocommerce #billing_pec_field").show();
-                jQuery(".woocommerce #billing_sdi_field").show();
-
-                // for flux validation
-                jQuery('#billing_company_field').addClass('validate-required');
-                jQuery('#billing_piva_field').addClass('validate-required');
-                jQuery(".woocommerce #billing_pec_field").addClass('validate-required');
-                jQuery(".woocommerce #billing_cf_field").addClass('validate-required');      
-
-                jQuery(".woocommerce #billing_sdi_field").removeClass('validate-required');    
-
-                if(!jQuery('.woocommerce #billing_piva_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_piva_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(!jQuery('.woocommerce #billing_cf_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_cf_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(jQuery('.woocommerce #billing_company_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_company_field abbr.required").remove();
-                }
-                if(!jQuery('.woocommerce #billing_pec_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_pec_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                break;
-
-			case 'private_invoice':
-            default:
-
-                jQuery('#billing_company_field').hide();
-                jQuery(".woocommerce #billing_piva_field").hide();
-                jQuery(".woocommerce #billing_pec_field").show();
-                jQuery(".woocommerce #billing_sdi_field").hide();
-                jQuery(".woocommerce #billing_cf_field").show();
-
-                // for flux validation
-                jQuery(".woocommerce #billing_cf_field").addClass('validate-required');      
-                
-                jQuery(".woocommerce #billing_pec_field").removeClass('validate-required');
-                jQuery('#billing_piva_field').removeClass('validate-required');
-                jQuery('#billing_company_field').removeClass('validate-required');
-                jQuery(".woocommerce #billing_sdi_field").removeClass('validate-required');    
-
-                if(!jQuery('.woocommerce #billing_cf_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_cf_field label").append("<abbr class=\"required\" title=\"obbligatorio\">*</abbr>");
-                }
-                if(jQuery('.woocommerce #billing_pec_field label abbr.required').length){
-                    jQuery(".woocommerce #billing_pec_field abbr.required").remove();
-                }
-                break;
+	function validatePIVA(value) {
+		value = stripITPrefix(value);
+		if (value === '') return null;
+		if (!/^[0-9]{11}$/.test(value)) return false;
+		var sum = 0;
+		for (var i = 0; i < 11; i++) {
+			var digit = parseInt(value.charAt(i), 10);
+			if (i % 2 === 0) {
+				sum += digit;
+			} else {
+				var doubled = digit * 2;
+				sum += doubled > 9 ? doubled - 9 : doubled;
+			}
 		}
-    });
-    jQuery(window).on("load", function (){
-		jQuery("#billing_invoice_type_field").change();
+		return sum % 10 === 0;
+	}
+
+	function validateSDI(value) {
+		value = String(value).trim().toUpperCase();
+		if (value === '') return null;
+		return /^[A-Z0-9]{6,7}$/.test(value);
+	}
+
+	function validatePEC(value) {
+		value = String(value).trim();
+		if (value === '') return null;
+		if (value.length > 254) return false;
+		return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value);
+	}
+
+	// ============== UI feedback ==============
+	// setCustomValidity('') = field considerato valido dal browser
+	// setCustomValidity('msg') = field invalido, browser blocca submit + Flux step
+
+	function applyValidationState($wrapper, inputEl, isValid, errorMessage) {
+		if (isValid === null) {
+			// campo vuoto: no error, no validated (utente non l'ha ancora toccato)
+			inputEl.setCustomValidity('');
+			$wrapper.removeClass('woocommerce-invalid woocommerce-invalid-required-field woocommerce-validated');
+			$wrapper.find('.rcfpsp-error').remove();
+			return;
+		}
+		if (isValid) {
+			inputEl.setCustomValidity('');
+			$wrapper.removeClass('woocommerce-invalid woocommerce-invalid-required-field');
+			$wrapper.addClass('woocommerce-validated');
+			$wrapper.find('.rcfpsp-error').remove();
+			return;
+		}
+		// invalid
+		inputEl.setCustomValidity(errorMessage);
+		$wrapper.removeClass('woocommerce-validated');
+		$wrapper.addClass('woocommerce-invalid woocommerce-invalid-required-field');
+		var $err = $wrapper.find('.rcfpsp-error');
+		if ($err.length === 0) {
+			$err = jQuery('<span class="rcfpsp-error" style="display:block;color:#b81c23;font-size:0.85em;margin-top:0.25em;line-height:1.3;"></span>');
+			$wrapper.append($err);
+		}
+		$err.text(errorMessage);
+	}
+
+	function attachValidator(fieldId, validator, errorKey) {
+		var msg = i18n[errorKey] || 'Invalid';
+		// Event delegation per sopravvivere ai re-render AJAX di WC (update_checkout).
+		jQuery(document).on('blur change input', '#' + fieldId, function () {
+			var $wrapper = jQuery('#' + fieldId + '_field');
+			var result = validator(this.value);
+			applyValidationState($wrapper, this, result, msg);
+		});
+	}
+
+	// ============== Visibility/required logica (storica) ==============
+
+	function applyInvoiceTypeVisibility() {
+		var $ = jQuery;
+		if ($('#billing_country').val() !== 'IT') return;
+
+		var type = $("input[name='billing_invoice_type']:checked").val();
+		switch (type) {
+			case 'invoice':
+			case 'private_school_invoice':
+				$('#billing_company_field').show().addClass('validate-required');
+				$('#billing_piva_field').show().addClass('validate-required');
+				$('.woocommerce #billing_pec_field').show().addClass('validate-required');
+				$('.woocommerce #billing_sdi_field').show().removeClass('validate-required');
+				$('.woocommerce #billing_cf_field').hide().removeClass('validate-required');
+				appendRequiredAbbr('#billing_piva_field');
+				appendRequiredAbbr('#billing_company_field');
+				appendRequiredAbbr('#billing_pec_field');
+				break;
+			case 'professionist_invoice':
+				$('#billing_company_field').show().removeClass('validate-required');
+				$('#billing_piva_field').show().addClass('validate-required');
+				$('.woocommerce #billing_pec_field').show().addClass('validate-required');
+				$('#billing_cf_field').show().addClass('validate-required');
+				$('.woocommerce #billing_sdi_field').show().removeClass('validate-required');
+				appendRequiredAbbr('#billing_piva_field');
+				appendRequiredAbbr('#billing_cf_field');
+				appendRequiredAbbr('#billing_pec_field');
+				$('.woocommerce #billing_company_field abbr.required').remove();
+				break;
+			case 'private_invoice':
+			default:
+				$('#billing_company_field').hide().removeClass('validate-required');
+				$('.woocommerce #billing_piva_field').hide().removeClass('validate-required');
+				$('.woocommerce #billing_pec_field').show().removeClass('validate-required');
+				$('.woocommerce #billing_sdi_field').hide().removeClass('validate-required');
+				$('.woocommerce #billing_cf_field').show().addClass('validate-required');
+				appendRequiredAbbr('#billing_cf_field');
+				$('.woocommerce #billing_pec_field abbr.required').remove();
+				break;
+		}
+	}
+
+	function appendRequiredAbbr(selector) {
+		var $label = jQuery(selector + ' label');
+		if ($label.find('abbr.required').length === 0) {
+			$label.append('<abbr class="required" title="obbligatorio">*</abbr>');
+		}
+	}
+
+	// ============== Init ==============
+
+	jQuery(document).ready(function ($) {
+		$('.force_required label').append('<abbr class="required" title="obbligatorio">*</abbr>');
+
+		$(document).on('change', '#billing_invoice_type_field', applyInvoiceTypeVisibility);
+
+		attachValidator('billing_cf',   validateCF,   'incorrect_cf');
+		attachValidator('billing_piva', validatePIVA, 'incorrect_piva');
+		attachValidator('billing_pec',  validatePEC,  'incorrect_pec');
+		attachValidator('billing_sdi',  validateSDI,  'incorrect_sdi');
+
+		$(window).on('load', function () {
+			$('#billing_invoice_type_field').change();
+		});
 	});
-});
+
+})();

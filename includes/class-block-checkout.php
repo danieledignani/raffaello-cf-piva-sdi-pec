@@ -99,8 +99,8 @@ class Raffaello_Block_Checkout
 			'required'          => false,
 			'type'              => 'text',
 			'attributes'        => array(
-				'maxLength'    => '11',
-				'inputMode'    => 'numeric',
+				'maxLength'    => '13',
+				'pattern'      => '(IT)?[0-9]{11}',
 				'autoComplete' => 'off',
 			),
 			'sanitize_callback' => array($this, 'sanitize_piva'),
@@ -147,7 +147,11 @@ class Raffaello_Block_Checkout
 
 	public function sanitize_piva($value)
 	{
-		return preg_replace('/\s+/', '', (string) $value);
+		// 1) strip whitespace 2) strip prefisso IT (case-insensitive)
+		// così il valore stored è canonicamente "11 cifre" anche se l'utente
+		// scrive "IT01835920669" o "01835920669".
+		$value = preg_replace('/\s+/', '', (string) $value);
+		return preg_replace('/^IT/i', '', $value);
 	}
 
 	public function sanitize_pec($value)

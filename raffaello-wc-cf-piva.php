@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Raffaello WooCommerce - Codice Fiscale - P.IVA - SDI - PEC
  * Description: Aggiunge i campi Codice Fiscale, P.IVA, SDI e PEC al checkout WooCommerce italiano.
- * Version: 1.5.1
+ * Version: 1.6.0
  * Author: Daniele Dignani
  * Text Domain: raffaello-cf-piva-sdi-pec
  * Domain Path: /languages
@@ -29,7 +29,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		public $plugin_basename;
 		public $plugin_url;
 		public $plugin_path;
-		public $version = '1.5.1';
+		public $version = '1.6.0';
 
 		public $regexCF   = "/^[a-zA-Z]{6}\d{2}[a-zA-Z]{1}\d{2}[a-zA-Z]{1}\d{3}[a-zA-Z]{1}$/";
 		public $regexPIVA = "/^([0-9]{11})$/i";
@@ -89,6 +89,12 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			add_filter('woocommerce_admin_billing_fields', array($this, 'admin_billing_field'));
 			add_action('woocommerce_checkout_process', array($this, 'piva_checkout_field_process'));
 
+			// Normalizza il prefisso "IT" sulla P.IVA prima che WC scriva nei meta:
+			// utenti che inseriscono "IT01835920669" vedranno salvato "01835920669"
+			// (formato canonico per i meta italiani). Hook eseguito sui dati posted
+			// dal classic checkout. Per l'edit address da My Account, vedi save_address().
+			add_filter('woocommerce_checkout_posted_data', array($this, 'normalize_checkout_posted_data'));
+
 			// Validazione anche quando l'utente modifica l'indirizzo dal proprio account.
 			// woocommerce_after_save_address_validation è il filtro ufficiale: WC ha già fatto
 			// le sue validazioni di base e il nostro hook può aggiungere le notice italiane.
@@ -147,6 +153,8 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 					'plugin_url'     => $this->plugin_url,
 					'incorrect_cf'   => __('Tax Identification Number is not correct', 'raffaello-cf-piva-sdi-pec'),
 					'incorrect_piva' => __('VAT Number is not correct', 'raffaello-cf-piva-sdi-pec'),
+					'incorrect_pec'  => __('PEC is not a valid email address', 'raffaello-cf-piva-sdi-pec'),
+					'incorrect_sdi'  => __('PA Code (SDI) is not correct: must be 6 or 7 uppercase alphanumeric characters', 'raffaello-cf-piva-sdi-pec'),
 				));
 			}
 		}
@@ -187,7 +195,33 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		}
 
 		/**
+		 * Strip del prefisso "IT" (case-insensitive, con whitespace opzionale)
+		 * dalla P.IVA. Convenzione: nei meta italiani salviamo le 11 cifre nude;
+		 * il country code è gestito separatamente nella fattura elettronica XML.
+		 */
+		public function strip_it_prefix($value)
+		{
+			return preg_replace('/^IT\s*/i', '', trim((string) $value));
+		}
+
+		/**
+		 * Filtro woocommerce_checkout_posted_data: normalizza P.IVA togliendo
+		 * il prefisso IT prima che WC scriva su user_meta/order_meta. Senza
+		 * questo hook avremmo DB inconsistente (alcuni "IT01835920669" altri
+		 * "01835920669") che renderebbe i lettori downstream più fragili.
+		 */
+		public function normalize_checkout_posted_data($data)
+		{
+			if (isset($data['billing_piva']) && is_string($data['billing_piva'])) {
+				$data['billing_piva'] = $this->strip_it_prefix($data['billing_piva']);
+			}
+			return $data;
+		}
+
+		/**
 		 * Validazione P.IVA italiana: 11 cifre + checksum Mod10 (Luhn modificato).
+		 * Accetta opzionalmente il prefisso "IT" (es. IT01835920669) che viene
+		 * strippato prima del check.
 		 *
 		 * Algoritmo Agenzia Entrate:
 		 * - Cifre in posizione dispari (1, 3, 5, 7, 9, 11 — indice 0-based pari):
@@ -201,8 +235,8 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		 */
 		public function check_piva($value = '')
 		{
-			$value = trim((string) $value);
-			if (! preg_match($this->regexPIVA, $value)) {
+			$value = $this->strip_it_prefix($value);
+			if ($value === '' || ! preg_match($this->regexPIVA, $value)) {
 				return false;
 			}
 
@@ -258,6 +292,14 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			if ($user_id <= 0 || $address_type !== 'billing') {
 				return;
 			}
+
+			// Normalizza P.IVA (strip IT prefix) in $_POST PRIMA che WC esegua il
+			// suo save loop interno. WC legge $_POST[$key] e fa update_user_meta;
+			// modificando qui $_POST garantiamo che il valore salvato sia canonico.
+			if (isset($_POST['billing_piva'])) {
+				$_POST['billing_piva'] = $this->strip_it_prefix(wp_unslash($_POST['billing_piva']));
+			}
+
 			$this->piva_checkout_field_process();
 		}
 
@@ -296,20 +338,19 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 				),
 			);
 
-			// Partita IVA italiana: 11 cifre. inputmode="numeric" mostra il tastierino
-			// numerico su mobile. NB: la regex non gestisce il prefisso IT (sarebbe
-			// 13 char) — se in futuro lo serve, allungare maxlength e regex.
+			// Partita IVA italiana: 11 cifre, opzionalmente prefisso "IT" (totale 13 char).
+			// Il prefisso viene strippato server-side prima di salvare per consistenza DB.
+			// inputmode="text" perché "numeric" su mobile nasconde le lettere per il prefisso.
 			$fields['billing_piva'] = array(
 				'label'             => __('VAT', 'raffaello-cf-piva-sdi-pec'),
 				'required'          => false,
 				'clear'             => true,
 				'class'             => array('form-row update_totals_on_change'),
-				'maxlength'         => 11,
+				'maxlength'         => 13,
 				'value'             => get_user_meta(get_current_user_id(), 'billing_piva', true),
 				'custom_attributes' => array(
-					'pattern'      => '[0-9]{11}',
-					'inputmode'    => 'numeric',
-					'title'        => __('VAT: 11 numeric digits', 'raffaello-cf-piva-sdi-pec'),
+					'pattern'      => '(IT)?[0-9]{11}',
+					'title'        => __('VAT: 11 digits (optionally prefixed with IT)', 'raffaello-cf-piva-sdi-pec'),
 					'autocomplete' => 'off',
 				),
 			);

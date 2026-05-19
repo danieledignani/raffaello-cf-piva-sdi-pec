@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.5.1
+Stable tag: 1.6.0
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,18 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.6.0 =
+
+ADD Validazione client-side dei campi italiani (CF/P.IVA/PEC/SDI) con setCustomValidity() + messaggio inline rosso. Risolve UX di Flux Checkout (multi-step): l'errore viene mostrato già sullo step "details" e blocca il passaggio al pagamento, invece di emergere solo all'invio finale. Algoritmi JS speculari al PHP (regex CF, Luhn P.IVA, regex SDI/PEC); l'omocodia CF resta server-side per non duplicare logica pesante.
+
+ADD Supporto prefisso "IT" sulla P.IVA: l'utente può inserire "IT01835920669" o "01835920669", il sistema accetta entrambi. Server-side strip del prefisso prima del salvataggio per mantenere il DB canonico (11 cifre nude). Hook applicati:
+* `woocommerce_checkout_posted_data` per il classic checkout (Flux/Default)
+* normalize di `$_POST['billing_piva']` in `save_address()` per My Account
+* `sanitize_piva()` del Block Checkout
+* `check_piva()` accetta entrambi i formati internamente
+
+UPDATE Field HTML `billing_piva`: maxlength 11 → 13, pattern `[0-9]{11}` → `(IT)?[0-9]{11}`, rimosso `inputmode="numeric"` (nasconde le lettere su mobile, incompatibile con prefisso IT).
 
 = 1.5.1 =
 
