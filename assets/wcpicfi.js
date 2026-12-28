@@ -13,9 +13,9 @@
  *    decidere se permettere la transizione di step.
  *
  *    Implementiamo gli stessi algoritmi del PHP (regex CF, Luhn P.IVA con strip
- *    IT prefix, regex SDI, regex email PEC). La validazione fiscale completa
- *    del CF (omocodia) resta server-side per evitare duplicazione di logica
- *    pesante: la validazione client filtra solo errori grossolani di formato.
+ *    IT prefix, regex SDI, regex email PEC). Il carattere di controllo del CF
+ *    resta server-side per evitare duplicazione di logica pesante: la
+ *    validazione client filtra solo errori grossolani di formato.
  */
 
 (function () {
@@ -32,7 +32,7 @@
 	function validateCF(value) {
 		value = String(value).trim().toUpperCase();
 		if (value === '') return null;
-		return /^[A-Z]{6}[0-9]{2}[A-Z][0-9]{2}[A-Z][0-9]{3}[A-Z]$/.test(value);
+		return /^[A-Z]{6}[0-9L-NP-V]{2}[A-Z][0-9L-NP-V]{2}[A-Z][0-9L-NP-V]{3}[A-Z]$/.test(value);
 	}
 
 	function validatePIVA(value) {

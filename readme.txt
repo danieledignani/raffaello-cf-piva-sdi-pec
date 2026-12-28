@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,14 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.6.2 =
+
+FIX Etichetta PEC accanto al Codice Fiscale con Privato e Libero professionista: Codice Fiscale e azienda ora occupano la riga intera.
+
+FIX Codici fiscali con omocodia (lettere al posto di alcune cifre) rifiutati al checkout e in "Il mio account".
+
+FIX Prefisso "IT" della P.IVA salvato quando si modifica l'indirizzo da "Il mio account".
 
 = 1.6.1 =
 
