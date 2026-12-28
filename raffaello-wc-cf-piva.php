@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Raffaello WooCommerce - Codice Fiscale - P.IVA - SDI - PEC
  * Description: Aggiunge i campi Codice Fiscale, P.IVA, SDI e PEC al checkout WooCommerce italiano.
- * Version: 1.6.2
+ * Version: 1.6.3
  * Author: Daniele Dignani
  * Text Domain: raffaello-cf-piva-sdi-pec
  * Domain Path: /languages
@@ -29,7 +29,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 		public $plugin_basename;
 		public $plugin_url;
 		public $plugin_path;
-		public $version = '1.6.2';
+		public $version = '1.6.3';
 
 		// L-N and P-V replace digits when two people would get the same code (omocodia).
 		public $regexCF   = "/^[A-Z]{6}[0-9L-NP-V]{2}[A-Z][0-9L-NP-V]{2}[A-Z][0-9L-NP-V]{3}[A-Z]$/i";
@@ -97,6 +97,7 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 			add_filter('woocommerce_checkout_posted_data', array($this, 'normalize_checkout_posted_data'));
 			// Same for the address form in My Account.
 			add_filter('woocommerce_process_myaccount_field_billing_piva', array($this, 'strip_it_prefix'));
+			add_action('woocommerce_checkout_create_order', array($this, 'clear_private_order_fields'));
 
 			// Validazione anche quando l'utente modifica l'indirizzo dal proprio account.
 			// woocommerce_after_save_address_validation è il filtro ufficiale: WC ha già fatto
@@ -219,6 +220,18 @@ if (! class_exists('WC_Piva_Cf_Invoice_Ita')) :
 				$data['billing_piva'] = $this->strip_it_prefix($data['billing_piva']);
 			}
 			return $data;
+		}
+
+		/**
+		 * Private customers don't see VAT and SDI, but the values in their profile are posted anyway.
+		 * Only the order is cleared: the profile keeps them for the next business purchase.
+		 */
+		public function clear_private_order_fields($order)
+		{
+			if ($order->get_meta('_billing_invoice_type') === 'private_invoice') {
+				$order->update_meta_data('_billing_piva', '');
+				$order->update_meta_data('_billing_sdi', '');
+			}
 		}
 
 		/**

@@ -4,7 +4,7 @@ Requires at least: 5.0.0
 Requires PHP: 8
 Tested up to: 6.0
 Requires WooCommerce at least: 9.0
-Stable tag: 1.6.2
+Stable tag: 1.6.3
 
 Il plugin che ti permette di rendere WooCommerce adatto al mercato italiano con l’inserimento del C.F. e della Partita IVA
 
@@ -41,6 +41,10 @@ Per acquistare la versione PRO vai <a href="http://dot4all.it/prodotto/plugin-wo
 1. Attivare il plugin attraverso la sezione 'Plugins' di WordPress.
 
 == Changelog ==
+
+= 1.6.3 =
+
+FIX Ordini da privato: P.IVA e codice SDI presenti nel profilo finivano nell'ordine anche se i campi sono nascosti.
 
 = 1.6.2 =
 
